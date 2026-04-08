@@ -46,6 +46,11 @@ Scans the JSON string `str`, performing scanf-like conversions according to `fmt
       expects boolean `true` or `false`.
    - %Q: consumes `char **`, expects quoted, JSON-encoded string. Scanned
       string is malloc-ed, caller must free() the string.
+   - %K: consumes `char *buf`, `int max_len`. Expects quoted, JSON-encoded
+      string. Scanned string is copied into the buffer, and truncated to fit.
+      The sign of `max_len` selects the NUL-termination mode:
+      - `max_len > 0`: always NUL-terminate
+      - `max_len < 0`: only NUL-terminate if space available, like strncpy()
    - %V: consumes `char **`, `int *`. Expects base64-encoded string.
       Result string is base64-decoded, malloced and NUL-terminated.
       The length of result string is stored in `int *` placeholder.
@@ -161,6 +166,8 @@ This is a superset of printf() function, with extra format specifiers:
  - `%B` print json boolean, `true` or `false`. Accepts an `int`.
  - `%Q` print quoted escaped string or `null`. Accepts a `const char *`.
  - `%.*Q` same as `%Q`, but with length. Accepts `int`, `const char *`
+ - `%K` print quoted escaped string or `null`. Accepts a `const char *buf`,
+        `int max_len`. Prints `strnlen(buf, |max_len|)` characters.
  - `%V` print quoted base64-encoded string. Accepts a `const char *`, `int`.
  - `%H` print quoted hex-encoded string. Accepts a `int`, `const char *`.
  - `%M` invokes a json_printf_callback_t function. That callback function

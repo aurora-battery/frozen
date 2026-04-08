@@ -1053,6 +1053,79 @@ static const char *test_json_next(void) {
   return NULL;
 }
 
+static const char *test_json_printf_K(void) {
+  /* basic: print string with max_len */
+  char *s = json_asprintf("%K", "hello", 10);
+  ASSERT(strcmp(s, "\"hello\"") == 0);
+  free(s);
+
+  /* max_len limits to strnlen(buf, max_len) */
+  s = json_asprintf("%K", "hello", 3);
+  ASSERT(strcmp(s, "\"hel\"") == 0);
+  free(s);
+
+  /* NULL prints null */
+  s = json_asprintf("%K", NULL, 5);
+  ASSERT(strcmp(s, "null") == 0);
+  free(s);
+
+  /* negative max_len: same print behavior */
+  s = json_asprintf("%K", "hello", -3);
+  ASSERT(strcmp(s, "\"hel\"") == 0);
+  free(s);
+
+  /* escaping */
+  s = json_asprintf("%K", "a\"b", 10);
+  ASSERT(strcmp(s, "\"a\\\"b\"") == 0);
+  free(s);
+
+  return NULL;
+}
+
+static const char *test_json_scanf_K(void) {
+  char buf[10];
+
+  /* basic scan, max_len > 0: always NUL-terminated */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:\"hello\"}", 11, "{a:%K}", buf, 10) == 1);
+  ASSERT(strcmp(buf, "hello") == 0);
+
+  /* truncation: max_len > 0 always NUL-terminates at cap-1 */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:\"hello\"}", 11, "{a:%K}", buf, 4) == 1);
+  ASSERT(strncmp(buf, "hel", 3) == 0);
+  ASSERT(buf[3] == '\0');
+  ASSERT(buf[4] == (char) 0xFF);
+
+  /* max_len < 0: NUL-terminate only if space available (fits: NUL written) */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:\"hi\"}", 8, "{a:%K}", buf, -10) == 1);
+  ASSERT(strcmp(buf, "hi") == 0);
+
+  /* max_len < 0: truncated, no NUL (like strncpy) */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:\"hello\"}", 11, "{a:%K}", buf, -3) == 1);
+  ASSERT(strncmp(buf, "hel", 3) == 0);
+  ASSERT(buf[3] == (char) 0xFF);
+
+  /* max_len == 0: counts conversion, writes nothing */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:\"hi\"}", 8, "{a:%K}", buf, 0) == 1);
+  ASSERT(buf[0] == (char) 0xFF);
+
+  /* null JSON value: clears buf[0] */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:null}", 8, "{a:%K}", buf, 10) == 1);
+  ASSERT(buf[0] == '\0');
+
+  /* escaped chars */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:\"a\\\"b\"}", 10, "{a:%K}", buf, 10) == 1);
+  ASSERT(strcmp(buf, "a\"b") == 0);
+
+  return NULL;
+}
+
 static const char *test_json_printf_hex(void) {
   char *s = json_asprintf("%H", 3, "abc");
 #if JSON_ENABLE_HEX
@@ -1127,6 +1200,8 @@ static const char *test_json_next_elem(void) {
 }
 
 static const char *run_all_tests(void) {
+  RUN_TEST(test_json_printf_K);
+  RUN_TEST(test_json_scanf_K);
   RUN_TEST(test_json_printf_hex);
   RUN_TEST(test_json_printf_base64);
   RUN_TEST(test_json_next);

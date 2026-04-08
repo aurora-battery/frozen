@@ -612,6 +612,19 @@ int json_vprintf(struct json_out *out, const char *fmt, va_list xap) {
         len += b64enc(out, p, n);
         len += out->printer(out, quote, 1);
 #endif /* JSON_ENABLE_BASE64 */
+      } else if (fmt[1] == 'K') {
+        const char *p = va_arg(ap, const char *);
+        int n = va_arg(ap, int);
+        if (p == NULL) {
+          len += out->printer(out, null, 4);
+        } else {
+          int cap = n < 0 ? -n : n;
+          int l = 0;
+          while (l < cap && p[l] != '\0') l++;
+          len += out->printer(out, quote, 1);
+          len += json_escape(out, p, (size_t) l);
+          len += out->printer(out, quote, 1);
+        }
       } else if (fmt[1] == 'Q' ||
                  (fmt[1] == '.' && fmt[2] == '*' && fmt[3] == 'Q')) {
         size_t l = 0;
@@ -892,6 +905,7 @@ struct json_scanf_info {
   void *target;
   void *user_data;
   int type;
+  int max_len;
 };
 
 int json_unescape(const char *src, int slen, char *dst, int dlen) WEAK;
@@ -1026,6 +1040,31 @@ static void json_scanf_cb(void *callback_data, const char *name,
       info->num_conversions++;
       *(struct json_token *) info->target = *token;
       break;
+    case 'K': {
+      char *dst = (char *) info->target;
+      int always_terminate = (info->max_len > 0);
+      int cap = info->max_len < 0 ? -info->max_len : info->max_len;
+      if (token->type == JSON_TYPE_NULL) {
+        if (cap > 0) dst[0] = '\0';
+        info->num_conversions++;
+      } else if (cap > 0) {
+        int write_cap = always_terminate ? cap - 1 : cap;
+        int unescaped_len = json_unescape(token->ptr, token->len, dst, write_cap);
+        if (unescaped_len >= 0) {
+          if (always_terminate) {
+            dst[unescaped_len < write_cap ? unescaped_len : write_cap] = '\0';
+          } else if (unescaped_len < cap) {
+            dst[unescaped_len] = '\0';
+          }
+          info->num_conversions++;
+        }
+      } else {
+        /* cap == 0: count the conversion so callers can verify the key matched */
+        int unescaped_len = json_unescape(token->ptr, token->len, NULL, 0);
+        if (unescaped_len >= 0) info->num_conversions++;
+      }
+      break;
+    }
     default:
       if (token->len >= (int) sizeof(buf)) break;
       /* Before converting, copy into tmp buffer in order to 0-terminate it */
@@ -1070,7 +1109,7 @@ int json_vscanf(const char *s, int len, const char *fmt, va_list ap) {
   char path[JSON_MAX_PATH_LEN] = "", fmtbuf[20];
   int i = 0;
   char *p = NULL;
-  struct json_scanf_info info = {0, path, fmtbuf, NULL, NULL, 0};
+  struct json_scanf_info info = {0, path, fmtbuf, NULL, NULL, 0, 0};
 
   while (fmt[i] != '\0') {
     if (fmt[i] == '{') {
@@ -1091,6 +1130,10 @@ int json_vscanf(const char *s, int len, const char *fmt, va_list ap) {
         case 'B':
         case 'Q':
         case 'T':
+          i += 2;
+          break;
+        case 'K':
+          info.max_len = va_arg(ap, int);
           i += 2;
           break;
         default: {
