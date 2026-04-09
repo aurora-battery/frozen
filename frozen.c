@@ -966,6 +966,7 @@ static void json_scanf_cb(void *callback_data, const char *name,
 
   switch (info->type) {
     case 'B':
+      if (token->type != JSON_TYPE_TRUE && token->type != JSON_TYPE_FALSE) break;
       info->num_conversions++;
       switch (sizeof(bool)) {
         case sizeof(char):
@@ -992,7 +993,7 @@ static void json_scanf_cb(void *callback_data, const char *name,
       char **dst = (char **) info->target;
       if (token->type == JSON_TYPE_NULL) {
         *dst = NULL;
-      } else {
+      } else if (token->type == JSON_TYPE_STRING) {
         int unescaped_len = json_unescape(token->ptr, token->len, NULL, 0);
         if (unescaped_len >= 0 &&
             (*dst = (char *) malloc(unescaped_len + 1)) != NULL) {
@@ -1047,6 +1048,8 @@ static void json_scanf_cb(void *callback_data, const char *name,
       if (token->type == JSON_TYPE_NULL) {
         if (cap > 0) dst[0] = '\0';
         info->num_conversions++;
+      } else if (token->type != JSON_TYPE_STRING) {
+        break;
       } else if (cap > 0) {
         int write_cap = always_terminate ? cap - 1 : cap;
         int unescaped_len = json_unescape(token->ptr, token->len, dst, write_cap);
@@ -1066,6 +1069,7 @@ static void json_scanf_cb(void *callback_data, const char *name,
       break;
     }
     default:
+      if (token->type != JSON_TYPE_NUMBER) break;
       if (token->len >= (int) sizeof(buf)) break;
       /* Before converting, copy into tmp buffer in order to 0-terminate it */
       memcpy(buf, token->ptr, token->len);

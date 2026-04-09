@@ -1123,6 +1123,10 @@ static const char *test_json_scanf_K(void) {
   ASSERT(json_scanf("{a:\"a\\\"b\"}", 10, "{a:%K}", buf, 10) == 1);
   ASSERT(strcmp(buf, "a\"b") == 0);
 
+  /* token is not a string */
+  memset(buf, 0xFF, sizeof(buf));
+  ASSERT(json_scanf("{a:{c:32}}", 11, "{a:%K}", buf, 10) == 0);
+
   return NULL;
 }
 
